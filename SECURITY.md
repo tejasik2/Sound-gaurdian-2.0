@@ -3,43 +3,71 @@
 
 ## SOUND GUARDIAN 2.0
 
-Thank you for helping improve the safety and reliability of SOUND GUARDIAN 2.0.
+Thank you for helping improve the security, safety and reliability of SOUND GUARDIAN 2.0.
 
-This project is an educational Arduino-based noise-monitoring system.
+SOUND GUARDIAN 2.0 is an educational Arduino-based noise monitoring system featuring HC-05 Bluetooth communication, RTC timekeeping and MicroSD data logging.
 
 ## Supported Versions
 
-| Version | Supported |
+| Version | Support |
 |---|---|
 | 2.0 | Current development version |
-| 1.0 | Not currently supported |
+| Earlier versions | Not currently supported |
 
-## Reporting a Vulnerability
+## Reporting a Security Issue
 
-If you discover a security issue or a problem that could affect the safe operation of this project:
+If you discover a security vulnerability or a problem that could affect the safe operation of this project:
 
-1. Do not publicly share sensitive information.
+1. Do not publicly disclose sensitive information.
 2. Document the issue clearly.
-3. Report it privately to the project maintainer.
-4. Include steps to reproduce the issue, if possible.
+3. Contact the project maintainer privately.
+4. Include relevant steps to reproduce the issue, if possible.
 
-## Hardware Safety
+Please avoid sharing passwords, Bluetooth pairing credentials or other private information in public issues.
+
+## Bluetooth Security
+
+The HC-05 provides Bluetooth serial communication.
 
 Please follow these precautions:
 
-- Disconnect power before changing circuit connections.
-- Check wiring before connecting the power bank.
+- Pair only with trusted devices.
+- Do not share Bluetooth pairing credentials publicly.
+- Do not assume that Bluetooth communication is encrypted end-to-end by this application.
+- The commands `B` and `D` can change system settings.
+- Keep the module disconnected when wireless control is not required.
+- Do not send sensitive personal information through Bluetooth telemetry.
+
+The current program does not implement application-level authentication for incoming Bluetooth commands.
+
+## Hardware Safety
+
+- Disconnect power before modifying circuit connections.
+- Check all wiring before powering the Arduino.
 - Avoid short circuits.
 - Use appropriate resistors with LEDs.
-- Do not exceed the voltage ratings of electronic components.
-- Do not connect unknown modules without checking their pin labels and voltage requirements.
+- Verify the voltage requirements of the MicroSD module.
+- Use a suitable voltage divider or logic-level shifter for the Arduino TX connection to HC-05 RXD.
+- Use a common ground for connected modules.
+- Do not connect unknown electronic modules without checking their pin labels and voltage requirements.
 
 ## Software Safety
 
-- Review code before uploading it to an Arduino board.
-- Use trusted Arduino libraries.
-- Do not upload passwords, private keys, or personal information to GitHub.
-- Check external code before adding it to the project.
+- Review code before uploading it to the Arduino Nano.
+- Install libraries from trusted sources.
+- Avoid uploading passwords, private keys or personal information to GitHub.
+- Review external code before including it in the project.
+- Check that data written to the MicroSD card does not contain sensitive information.
+
+## Data and Privacy
+
+The system records sound sensor readings, system status, uptime and RTC timestamps.
+
+The CSV log is stored locally on the MicroSD card.
+
+Bluetooth telemetry is transmitted to nearby paired devices. Users should protect access to the device and its stored data.
+
+The project does not intentionally collect personal identity information.
 
 ## Disclaimer
 
@@ -47,4 +75,4 @@ SOUND GUARDIAN 2.0 is an educational prototype.
 
 It is not a certified professional noise-measurement device or a replacement for official noise-monitoring equipment.
 
-The project maintainer is not responsible for damage caused by incorrect wiring, improper component selection, or unsafe use.
+The project maintainer is not responsible for damage caused by incorrect wiring, improper component selection, unsafe electrical connections or misuse of the Bluetooth interface.
