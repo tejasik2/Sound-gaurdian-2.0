@@ -177,8 +177,8 @@
         </div>
       </div>
       <div class="actions">
-        <label class="demo-toggle"><input id="demoToggle" type="checkbox" checked> Demo Mode</label>
-        <button class="button primary" id="connectButton">Connect Arduino</button>
+        <label class="demo-toggle"><input id="demoToggle" type="checkbox"> Laptop Mic Demo</label>
+        <button class="button primary" id="connectButton">Connect Device</button>
       </div>
     </header>
 
@@ -199,7 +199,7 @@
         </div>
         <div class="metric-value"><span id="readingValue">--</span><small> / 1023</small></div>
         <div class="meter"><div class="meter-fill" id="sensorMeter"></div></div>
-        <div class="metric-foot"><span>Relative peak-to-peak</span><span>Analog input</span></div>
+        <div class="metric-foot"><span id="readingDescription">Sensor peak-to-peak</span><span>Live input</span></div>
       </article>
       <article class="metric">
         <div class="metric-label">
@@ -208,14 +208,14 @@
         </div>
         <div class="metric-value" id="statusValue">QUIET</div>
         <div class="meter"><div class="meter-fill" id="statusMeter"></div></div>
-        <div class="metric-foot"><span id="sourceLabel">Demo source</span><span id="lastUpdated">--:--:--</span></div>
+        <div class="metric-foot"><span id="sourceLabel">Microphone off</span><span id="lastUpdated">--:--:--</span></div>
       </article>
     </section>
 
     <section class="panel scene-panel">
       <div class="section-heading">
         <h2>Sound environment &amp; alert output</h2>
-        <span class="live-badge"><i class="live-dot"></i><span id="liveLabel">Live Demo</span></span>
+        <span class="live-badge"><i class="live-dot"></i><span id="liveLabel">Microphone off</span></span>
       </div>
       <div class="scene" id="scene" data-status="QUIET">
         <div class="sound-illustration" aria-hidden="true">
@@ -235,7 +235,7 @@
             <path d="M229 121h-34m210 0h-34" stroke="#30483a" stroke-width="1" stroke-dasharray="4 7"/>
           </svg>
         </div>
-        <span class="scene-caption">Ambient sound sensor · no audio recording</span>
+        <span class="scene-caption">Microphone level only · audio is not recorded</span>
       </div>
     </section>
 
@@ -256,7 +256,9 @@
       <div class="chart-wrap"><canvas id="chart" aria-label="Sound level history chart"></canvas></div>
       <p class="note">
         Sensor readings are relative peak-to-peak values, not calibrated decibels. Sound level alone cannot establish intent or misconduct.
-        This dashboard processes readings only and does not record audio.
+        Laptop Mic Demo asks permission to analyze your microphone locally. It calculates sound levels only;
+        audio is not recorded, saved, or sent. Use a secure browser context (HTTPS or localhost).
+        To use hardware instead, connect by USB or pair an HC-05 and select its Bluetooth serial COM port.
       </p>
     </section>
     <div id="connection" role="status" hidden></div>
@@ -273,7 +275,9 @@
     let writer;
     let demoTimer;
     let disconnecting = false;
-    let demoPhase = 0;
+    let microphoneStream;
+    let audioContext;
+    let microphoneVersion = 0;
 
     function statusFor(reading) {
       if (reading >= 250) return "LOUD";
@@ -302,6 +306,7 @@
       const percent = reading / 1023 * 100;
       const color = statusColor(status);
       const now = new Date();
+      const timestamp = typeof data.timestamp === "string" ? data.timestamp : now.toISOString();
 
       $("#percentValue").textContent = percent.toFixed(1);
       $("#readingValue").textContent = reading;
@@ -321,14 +326,17 @@
         ? "Buzzer muted" : status === "LOUD" ? "Alert active" :
           status === "MODERATE" ? "Sound detected" : "Within quiet range";
       $("#statusBadge").className = `badge ${status.toLowerCase()}`;
-      $("#sourceLabel").textContent = source === "demo" ? "Demo source" : "Arduino source";
-      $("#lastUpdated").textContent = now.toLocaleTimeString();
+      $("#sourceLabel").textContent = source === "microphone" ? "Laptop microphone" : "Arduino source";
+      $("#readingDescription").textContent = source === "microphone"
+        ? "Microphone peak-to-peak" : "Sensor peak-to-peak";
+      $("#lastUpdated").textContent = typeof data.timestamp === "string"
+        ? data.timestamp : now.toLocaleTimeString();
       $("#scene").dataset.status = status;
-      $("#liveLabel").textContent = source === "demo" ? "Live Demo" : "Device Connected";
+      $("#liveLabel").textContent = source === "microphone" ? "Laptop Mic Live" : "Device Connected";
       $("#sensorBadge").textContent = data.buzzerEnabled === false ? "Buzzer muted" :
         data.buzzerEnabled === true ? "Buzzer enabled" : "ADC range";
 
-      history.push({ time: now, reading, status, source });
+      history.push({ time: timestamp, reading, status, source });
       if (history.length > maxPoints) history.shift();
       drawChart();
     }
@@ -412,22 +420,87 @@
       context.fillText("RELATIVE SOUND LEVEL", width - right, height - 6);
     }
 
-    function demoReading() {
-      demoPhase += 1;
-      const wave = 118 + Math.sin(demoPhase / 7) * 28 + Math.sin(demoPhase / 2.8) * 13;
-      const burst = demoPhase % 44 >= 31 && demoPhase % 44 <= 34 ? 150 : 0;
-      const reading = Math.round(Math.max(28, Math.min(420, wave + burst)));
-      recordReading({ reading, status: statusFor(reading) }, "demo");
-    }
-
-    function setDemoMode(enabled) {
+    function stopMicrophone() {
       clearInterval(demoTimer);
       demoTimer = undefined;
-      if (enabled && !port) {
-        demoReading();
-        demoTimer = setInterval(demoReading, 550);
-        $("#connectButton").disabled = false;
-        $("#liveLabel").textContent = "Live Demo";
+      if (microphoneStream) {
+        microphoneStream.getTracks().forEach(track => track.stop());
+        microphoneStream = undefined;
+      }
+      if (audioContext) {
+        const contextToClose = audioContext;
+        audioContext = undefined;
+        contextToClose.close().catch(error => console.warn("Could not close microphone audio context", error));
+      }
+    }
+
+    async function setDemoMode(enabled) {
+      const requestVersion = ++microphoneVersion;
+      stopMicrophone();
+      if (!enabled || port) {
+        $("#sourceLabel").textContent = port ? "Arduino source" : "Microphone off";
+        $("#liveLabel").textContent = port ? "Device Connected" : "Microphone off";
+        $("#readingDescription").textContent = port ? "Sensor peak-to-peak" : "Waiting for input";
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        $("#demoToggle").checked = false;
+        notify("Microphone access requires a supported browser and a secure page (HTTPS or localhost).");
+        return;
+      }
+
+      try {
+        $("#sourceLabel").textContent = "Requesting microphone";
+        $("#liveLabel").textContent = "Awaiting permission";
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+        if (requestVersion !== microphoneVersion || !$("#demoToggle").checked || port) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
+
+        microphoneStream = stream;
+        audioContext = new AudioContext();
+        await audioContext.resume();
+        if (requestVersion !== microphoneVersion || !$("#demoToggle").checked || port) {
+          stopMicrophone();
+          return;
+        }
+        const analyser = audioContext.createAnalyser();
+        analyser.fftSize = 2048;
+        const samples = new Float32Array(analyser.fftSize);
+        audioContext.createMediaStreamSource(stream).connect(analyser);
+        $("#sourceLabel").textContent = "Laptop microphone";
+        $("#liveLabel").textContent = "Laptop Mic Live";
+        $("#readingDescription").textContent = "Microphone peak-to-peak";
+        notify("Microphone active. Only sound levels are analyzed; audio is not recorded or transmitted.");
+
+        demoTimer = setInterval(() => {
+          if (!microphoneStream || !audioContext || audioContext.state !== "running") return;
+          analyser.getFloatTimeDomainData(samples);
+          let minimum = 1;
+          let maximum = -1;
+          for (let i = 0; i < samples.length; i++) {
+            if (samples[i] < minimum) minimum = samples[i];
+            if (samples[i] > maximum) maximum = samples[i];
+          }
+          const reading = Math.round(Math.min(1023, (maximum - minimum) * 511.5));
+          recordReading({ reading, status: statusFor(reading) }, "microphone");
+        }, 100);
+      } catch (error) {
+        if (requestVersion === microphoneVersion) {
+          $("#demoToggle").checked = false;
+          $("#sourceLabel").textContent = "Microphone off";
+          $("#liveLabel").textContent = "Microphone off";
+          $("#readingDescription").textContent = "Waiting for input";
+          stopMicrophone();
+          notify(`Could not access the laptop microphone: ${error.message}`);
+        }
       }
     }
 
@@ -445,7 +518,10 @@
           for (const line of lines) {
             if (!line.trim()) continue;
             try { recordReading(JSON.parse(line), "arduino"); }
-            catch (error) { console.warn("Ignoring malformed Arduino data", error); }
+            catch (error) {
+              if (line.trim().startsWith("{")) console.warn("Ignoring malformed device data", error);
+              else if (line.trim()) notify(line.trim());
+            }
           }
         }
       } finally {
@@ -466,7 +542,7 @@
       } finally {
         port = undefined;
         disconnecting = false;
-        $("#connectButton").textContent = "Connect Arduino";
+        $("#connectButton").textContent = "Connect Device";
         $("#demoToggle").disabled = false;
         setDemoMode($("#demoToggle").checked);
       }
@@ -485,6 +561,8 @@
         notify("Arduino connection needs a Chromium-based browser and a secure page (HTTPS or localhost).");
         return;
       }
+      ++microphoneVersion;
+      stopMicrophone();
       clearInterval(demoTimer);
       demoTimer = undefined;
       $("#connectButton").disabled = true;
@@ -533,7 +611,7 @@
       }
       const rows = [["time", "reading_peak_to_peak", "status", "source"]];
       history.forEach(point => rows.push([
-        point.time.toISOString(), point.reading, point.status, point.source
+        point.time, point.reading, point.status, point.source
       ]));
       const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -545,7 +623,10 @@
     });
 
     window.addEventListener("resize", drawChart);
-    setDemoMode(true);
+    window.addEventListener("pagehide", () => {
+      ++microphoneVersion;
+      stopMicrophone();
+    });
   </script>
 </body>
 </html>
