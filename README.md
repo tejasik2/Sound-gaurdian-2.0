@@ -1,28 +1,33 @@
 
 # 🔊 SOUND GUARDIAN 2.0
 
-### Smart Noise Monitoring and Alert System
+### Smart Noise Monitoring, Bluetooth Communication & Data Logging System
 
-SOUND GUARDIAN 2.0 is an Arduino Nano-based noise monitoring project designed to detect surrounding sound levels and provide real-time alerts.
+SOUND GUARDIAN 2.0 is an Arduino Nano-based smart noise monitoring system designed to detect surrounding sound levels and provide real-time alerts.
 
-It uses a sound sensor, LCD display, three LEDs, an active buzzer, a DS3231 Real-Time Clock (RTC), and a MicroSD card for recording noise readings.
+The system combines sound sensing, an LCD display, LED indicators, a buzzer, HC-05 Bluetooth communication, a DS3231 Real-Time Clock (RTC), and MicroSD data logging.
 
-The project aims to promote noise pollution awareness and encourage quieter environments.
+It aims to promote noise pollution awareness through practical electronics and programming.
 
 ## 🌟 Features
 
-- Real-time sound-level monitoring
+- Real-time sound monitoring
+- Peak-to-peak sound measurement
 - 16×2 I2C LCD display
 - Three-level LED warning system
 - Active buzzer alert for loud noise
-- Two push buttons for controls
-- Buzzer enable/disable function
+- Two physical push buttons
+- Buzzer enable/disable control
 - LCD display mode switching
+- HC-05 Bluetooth communication
+- Wireless sound telemetry in JSON format
+- Bluetooth commands for controlling the system
 - DS3231 real-time clock
 - MicroSD data logging
 - CSV file generation
-- Serial Monitor output in JSON format
+- Serial Monitor telemetry
 - Noise-level hysteresis for more stable warnings
+- Error reporting for RTC and SD-card problems
 
 ## 🛠️ Hardware Requirements
 
@@ -31,6 +36,7 @@ The project aims to promote noise pollution awareness and encourage quieter envi
 | Arduino Nano | 1 |
 | Analog sound sensor | 1 |
 | 16×2 I2C LCD | 1 |
+| HC-05 Bluetooth module | 1 |
 | DS3231 RTC module | 1 |
 | MicroSD card module | 1 |
 | MicroSD card | 1 |
@@ -42,6 +48,7 @@ The project aims to promote noise pollution awareness and encourage quieter envi
 | Push buttons | 2 |
 | Breadboard | 1 |
 | Jumper wires | As required |
+| Voltage divider or logic-level shifter | 1 |
 | USB power bank | 1 |
 
 ## 🔌 Pin Connections
@@ -57,6 +64,8 @@ The project aims to promote noise pollution awareness and encourage quieter envi
 | Active Buzzer | D6 |
 | Button 1 | D7 |
 | Button 2 | D8 |
+| HC-05 TXD → Arduino RX | D2 |
+| Arduino TX → HC-05 RXD | D9 |
 | MicroSD CS | D10 |
 | MicroSD MOSI | D11 |
 | MicroSD MISO | D12 |
@@ -66,18 +75,44 @@ The project aims to promote noise pollution awareness and encourage quieter envi
 | RTC SDA | A4 |
 | RTC SCL | A5 |
 
-**Power connections:** Connect the LCD and RTC to the appropriate supply and common GND. Check the MicroSD module's voltage requirements before connecting it.
+### HC-05 Bluetooth Wiring
+
+| HC-05 Pin | Arduino Nano |
+|---|---|
+| TXD | D2 |
+| RXD | D9 through a voltage divider or logic-level shifter |
+| GND | GND |
+| VCC | Appropriate supply for your breakout board |
+
+**Important:** The HC-05 RXD input uses 3.3V logic. Do not connect the Arduino's 5V TX signal directly to RXD. Check your module's power requirements before connecting VCC.
+
+The LCD and RTC share the Nano's I2C connections (A4 and A5).
+
+### MicroSD SPI Connections
+
+| MicroSD Pin | Arduino Nano |
+|---|---|
+| CS | D10 |
+| MOSI | D11 |
+| MISO | D12 |
+| SCK | D13 |
+| GND | GND |
+| VCC | According to module specifications |
+
+Check the MicroSD module's voltage compatibility before powering it.
 
 ## 💡 Working Principle
 
 1. The sound sensor detects changes in surrounding sound.
-2. The Arduino measures the peak-to-peak sensor reading.
-3. The program classifies the reading into three sound levels.
-4. LEDs indicate the current sound status.
-5. The buzzer provides an alert when the sound level is loud and the buzzer is enabled.
-6. The LCD displays the sound reading or sound status.
-7. The DS3231 provides date and time information.
-8. The MicroSD card stores readings in a CSV file.
+2. The Arduino samples the sensor for 35 milliseconds.
+3. It calculates a peak-to-peak reading.
+4. The reading is classified into QUIET, MODERATE or LOUD.
+5. The LEDs indicate the current sound status.
+6. The buzzer activates during LOUD conditions when enabled.
+7. The LCD displays the reading or sound status.
+8. The HC-05 transmits live telemetry to a paired Bluetooth device.
+9. The DS3231 provides date and time information.
+10. The MicroSD card records readings in CSV format.
 
 ## 🚦 Noise Warning Levels
 
@@ -85,23 +120,54 @@ The current code uses these starting thresholds:
 
 | Status | Reading | Indicator |
 |---|---:|---|
-| Quiet | Below 100 | Green LED |
-| Moderate | 100–249 | Yellow LED |
-| Loud | 250 or above | Red LED + Buzzer |
+| QUIET | Below 100 | Green LED |
+| MODERATE | 100–249 | Yellow LED |
+| LOUD | 250 or above | Red LED + Buzzer |
 
-The program uses hysteresis to reduce rapid switching between warning levels.
+The program uses hysteresis to help prevent rapid switching between warning levels.
 
-**Note:** These are relative peak-to-peak ADC readings, not calibrated sound measurements in decibels (dB). Actual thresholds may need adjustment.
+**Note:** These are relative peak-to-peak ADC readings, not calibrated sound measurements in decibels (dB). Actual thresholds may need adjustment for the sound sensor.
+
+## 📱 HC-05 Bluetooth Communication
+
+The HC-05 module provides wireless serial communication at **9600 baud**.
+
+The system transmits JSON telemetry every 500 milliseconds.
+
+Example telemetry:
+
+```json
+{
+  "reading": 120,
+  "status": "MODERATE",
+  "buzzerEnabled": true,
+  "displayMode": false,
+  "timestamp": "2026-12-05 10:30:00",
+  "rtcAvailable": true,
+  "sdLogging": true
+}
+```
+
+The example values are illustrative.
+
+### Bluetooth Commands
+
+| Command | Function |
+|---|---|
+| B or b | Toggle buzzer |
+| D or d | Switch LCD display mode |
+
+Commands can also be entered through the Arduino Serial Monitor.
 
 ## ⏰ RTC and Data Logging
 
-The DS3231 RTC provides timestamps for recorded readings.
+The DS3231 RTC provides date and time information.
 
-The MicroSD card stores data in:
+The MicroSD card stores readings in:
 
 `SOUND.CSV`
 
-The CSV file contains:
+### Recorded Information
 
 - Timestamp
 - Uptime in milliseconds
@@ -112,25 +178,18 @@ The CSV file contains:
 
 Data logging is attempted every second.
 
-If the RTC is unavailable, the program records `RTC_UNAVAILABLE` instead of a timestamp.
+If the RTC is unavailable, the timestamp is recorded as `RTC_UNAVAILABLE`.
 
-## 🎮 Controls
+If the SD card cannot be initialized, the program reports an error.
 
-### Physical Buttons
+## 🎮 Physical Button Controls
 
 | Button | Function |
 |---|---|
-| Button 1 | Enable or disable buzzer |
+| Button 1 | Toggle buzzer |
 | Button 2 | Switch LCD display mode |
 
-### Serial Monitor Commands
-
-| Command | Function |
-|---|---|
-| B or b | Toggle buzzer |
-| D or d | Change display mode |
-
-Serial communication uses **9600 baud**.
+Both buttons use internal pull-up resistors and software debouncing.
 
 ## 💻 Software Requirements
 
@@ -138,10 +197,11 @@ Serial communication uses **9600 baud**.
 - Arduino Nano board support
 - LiquidCrystal_I2C library
 - RTClib by Adafruit
+- SoftwareSerial library
 - SPI library
 - SD library
 
-The SPI and SD libraries are normally included with Arduino IDE.
+SoftwareSerial, SPI and SD are normally included with Arduino AVR Boards.
 
 ## 🚀 Installation and Upload
 
@@ -151,54 +211,46 @@ The SPI and SD libraries are normally included with Arduino IDE.
 4. Select Arduino Nano.
 5. Select the correct COM port.
 6. Select the appropriate processor setting.
-7. Check the circuit connections.
+7. Verify all hardware connections.
 8. Upload the program.
 9. Open Serial Monitor at 9600 baud.
-10. Check the LCD, LEDs, buzzer, RTC and SD-card operation.
+10. Pair a compatible Bluetooth device with the HC-05.
+11. Test the LCD, LEDs, buzzer, RTC, SD card and Bluetooth communication.
 
-## 📊 Project Objectives
+## 🎯 Project Objectives
 
 - Promote awareness about noise pollution.
 - Encourage quieter surroundings.
 - Demonstrate practical applications of embedded systems.
-- Introduce real-time monitoring and data logging.
+- Introduce wireless communication using Bluetooth.
+- Demonstrate real-time monitoring and data logging.
 - Apply electronics and programming to an environmental problem.
 
 ## 🔮 Future Improvements
 
-- Sound-level calibration in dB using suitable measurement equipment
+- Calibrated sound measurements in dB
 - Daily and weekly noise reports
 - Graphical noise analysis
-- Improved data visualization
-- Additional environmental monitoring features
+- Improved Bluetooth application interface
+- Advanced environmental monitoring
+- Better data visualization
 
 ## ⚠️ Safety and Limitations
 
-- Disconnect power before changing wiring.
+- Disconnect power before changing circuit connections.
 - Verify module voltage requirements.
-- Use suitable resistors with LEDs.
+- Use appropriate resistors with LEDs.
+- Use voltage-level protection for HC-05 RXD.
 - Avoid short circuits.
 - The project is an educational prototype.
 - It is not a certified professional noise-measurement device.
 
-## 🎯 Project Theme
+## 🎓 Project Theme
 
 **Science, Technology, and Innovation for a Sustainable and Viksit Bharat**
-
-## 📁 Repository Structure
-
-```text
-SOUND-GUARDIAN-2.0/
-│
-├── README.md
-├── SECURITY.md
-├── arudino.ino
-└── images/
-    └── project.jpg
-```
 
 ---
 
 **SOUND GUARDIAN 2.0**
 
-*Monitor Noise. Create Awareness. Build a Quieter Future.*
+*Monitor Noise. Connect Smartly. Create a Quieter Future.*
