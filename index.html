@@ -17,12 +17,14 @@
       <h2>Bluetooth Connection</h2>
       <p id="connection" class="status">GITHUB PAGES · SAVED SNAPSHOT</p>
       <p id="connection-detail" class="hint">
-        GitHub Pages displays saved snapshots. Live HC-05 data needs the local Python bridge.
+        Try connecting from Chrome or Edge. The HC-05 must appear as a serial port in the browser chooser.
       </p>
+      <button id="serial-connect-button" type="button">Connect to serial device</button>
+      <button id="serial-disconnect-button" type="button" disabled>Disconnect</button>
       <button id="connect-button" type="button" aria-expanded="false" aria-controls="connection-help">How to connect</button>
       <div id="connection-help" class="hint help" hidden>
-        <p>HC-05 uses Bluetooth Classic serial, which browser Web Bluetooth does not support. Pair the HC-05 in Windows, then run <code>py sound_guardian.py</code> on your laptop.</p>
-        <p>Open <code>http://127.0.0.1:5000</code> on that laptop for live readings. GitHub Pages only shows the last snapshot pushed to the repository.</p>
+        <p>In Chrome or Edge, choose “Connect to serial device” and select the Arduino or HC-05 COM port if it appears. Web Serial needs this secure HTTPS page and user permission.</p>
+        <p>If the HC-05 is not listed or the browser cannot open it, pair it in Windows and use the local Python bridge: run <code>py sound_guardian.py</code>, then open <code>http://127.0.0.1:5000</code>. GitHub Pages can show saved snapshots but cannot run the bridge itself.</p>
       </div>
     </section>
 
@@ -63,6 +65,6 @@
       <p>Reading units depend on the Arduino sensor code; values are shown as received.</p>
     </section>
   </main>
-  <script src="app.js?v=4" defer></script>
+  <script src="app.js?v=5" defer></script>
 </body>
 </html>
