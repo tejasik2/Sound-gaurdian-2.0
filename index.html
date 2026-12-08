@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SOUND GUARDIAN 2.0</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>🔊 SOUND GUARDIAN 2.0</h1>
+    <p>Smart Noise Monitoring System</p>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <h2>Bluetooth Connection</h2>
+      <p id="connection" class="status">NOT CONNECTED</p>
+      <button id="connect-button" type="button">Connection help</button>
+      <p id="bridge-info" class="hint">
+        Run the local Python bridge to connect the HC-05. A hosted webpage cannot connect to Bluetooth Classic directly.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>Sound Monitoring</h2>
+      <h1 id="sound">WAITING...</h1>
+      <p id="updated">Live sound sensor reading from Arduino</p>
+      <div class="chart-wrap"><canvas id="chart" width="700" height="210"></canvas></div>
+    </section>
+
+    <section class="card">
+      <h2>AI Monitoring</h2>
+      <p id="ai-status" class="status">Collecting readings for the AI baseline</p>
+      <p id="anomaly">No anomaly reported</p>
+    </section>
+
+    <section class="card">
+      <h2>Arduino Messages</h2>
+      <div id="messages">Waiting for data...</div>
+    </section>
+
+    <section class="card">
+      <h2>Ask Sound Guardian</h2>
+      <div id="chat-log" aria-live="polite">
+        <p class="assistant">Ask about the latest reading, AI baseline, unusual readings, or Bluetooth connection.</p>
+      </div>
+      <form id="question-form">
+        <input id="question" autocomplete="off" placeholder="Is the latest reading unusual?">
+        <button type="submit">Ask</button>
+      </form>
+    </section>
+
+    <section class="card system-info">
+      <h2>System Information</h2>
+      <p>Device: HC-05 Bluetooth Classic</p>
+      <p>Controller: Arduino Nano</p>
+      <p>Project: SOUND GUARDIAN 2.0</p>
+      <p>Reading units depend on the Arduino sensor code; values are shown as received.</p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

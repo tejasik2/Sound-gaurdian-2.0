@@ -1,0 +1,87 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #101827;
+  color: white;
+  text-align: center;
+}
+
+header {
+  background: #087f8c;
+  padding: 25px;
+}
+
+header h1 { margin: 0; }
+.container { max-width: 760px; margin: 25px auto; padding: 15px; }
+.card { background: #1d2b40; padding: 22px; margin: 15px 0; border-radius: 14px; }
+.status { color: #ffcc55; font-weight: bold; }
+.online { color: #7ee6a1; }
+.offline { color: #ffcc55; }
+
+button {
+  background: #00a8a8;
+  color: white;
+  border: 0;
+  padding: 13px 22px;
+  border-radius: 8px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+#sound { overflow-wrap: anywhere; }
+.hint { color: #bdc9d8; line-height: 1.5; }
+#messages, #chat-log {
+  background: #0b1320;
+  min-height: 90px;
+  padding: 12px;
+  border-radius: 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#messages { max-height: 220px; overflow-y: auto; }
+.message { padding: 5px 0; border-bottom: 1px solid #26354a; }
+.message time { color: #8fa2bb; font-size: 12px; margin-right: 8px; }
+.chart-wrap { width: 100%; }
+#chart { display: block; width: 100%; height: 190px; }
+
+#chat-log { margin-bottom: 12px; }
+#chat-log p { margin: 6px 0; line-height: 1.45; }
+#chat-log .assistant { color: #bdc9d8; }
+#chat-log .user { color: #7ee6a1; }
+
+form { display: flex; gap: 8px; }
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #40516a;
+  border-radius: 8px;
+  background: #101827;
+  color: white;
+  font-size: 16px;
+}
+
+.system-info p { margin: 8px; }
+
+@media (max-width: 520px) {
+  header h1 { font-size: 25px; }
+  .container { padding: 8px; }
+  .card { padding: 17px; }
+  form { flex-direction: column; }
+}
