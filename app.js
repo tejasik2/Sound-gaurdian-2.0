@@ -1,5 +1,11 @@
 const $ = (selector) => document.querySelector(selector);
 let staticMode = location.hostname.endsWith("github.io");
+let serialPort = null;
+let serialReader = null;
+let serialReadActive = false;
+let browserSerialState = null;
+const serialHistory = [];
+const serialMessages = [];
 
 async function getJson(url, options) {
   const response = await fetch(url, options);
@@ -65,7 +71,7 @@ function render(data, isSnapshot) {
   $("#connection").textContent = isSnapshot
     ? "GITHUB PAGES · SAVED SNAPSHOT"
     : data.connected
-      ? `LIVE DATA (${data.port || "HC-05"})`
+    ? `${data.source === "browser" ? "LIVE SERIAL DATA" : "LIVE DATA"} (${data.port || "HC-05"})`
       : data.portOpen
         ? `PORT OPEN (${data.port}) — WAITING FOR DATA`
         : `NOT CONNECTED${data.port ? ` (${data.port})` : ""}`;
@@ -89,7 +95,9 @@ function render(data, isSnapshot) {
     ? data.lastUpdate
       ? "Showing the last snapshot saved to GitHub. Start the bridge on your laptop for live readings."
       : "The snapshot file is present, but it contains no readings yet. Live HC-05 data needs the local bridge."
-    : data.connected
+    : data.source === "browser"
+      ? "Receiving serial data directly in this browser session. This page does not save readings to GitHub."
+      : data.connected
       ? "The local bridge is receiving Arduino data."
       : data.portOpen
         ? "The serial port is open; waiting for the Arduino to send a line of data."
@@ -99,6 +107,10 @@ function render(data, isSnapshot) {
 }
 
 async function renderSnapshot() {
+  if (browserSerialState) {
+    render(browserSerialState, false);
+    return;
+  }
   try {
     render(await getJson("data/latest.json", {cache: "no-store"}), true);
   } catch {
@@ -126,6 +138,151 @@ async function refresh() {
     await renderSnapshot();
   }
 }
+
+function parseSoundReading(line) {
+  try {
+    const parsed = JSON.parse(line);
+    if (parsed && typeof parsed === "object") {
+      for (const [key, value] of Object.entries(parsed)) {
+        if (/(sound|noise|level|mic|analog|raw)/i.test(key) && Number.isFinite(Number(value))) {
+          return Number(value);
+        }
+      }
+    }
+  } catch {
+    // Continue with the plain-text formats used by simple Arduino sketches.
+  }
+
+  const labeled = line.match(/(?:sound|noise|level|mic|analog|raw)\s*[:=]\s*(-?\d+(?:\.\d+)?)/i);
+  if (labeled) return Number(labeled[1]);
+  if (/^\s*-?\d+(?:\.\d+)?\s*$/.test(line)) return Number(line.trim());
+  return null;
+}
+
+function handleSerialLine(line) {
+  const timestamp = new Date().toLocaleString();
+  const reading = parseSoundReading(line);
+  serialMessages.push({timestamp, text: line});
+  if (serialMessages.length > 30) serialMessages.shift();
+
+  if (reading !== null) {
+    serialHistory.push({timestamp, reading});
+    if (serialHistory.length > 100) serialHistory.shift();
+  }
+
+  browserSerialState = {
+    source: "browser",
+    connected: true,
+    portOpen: true,
+    port: "Browser Serial",
+    reading: reading !== null ? reading : browserSerialState?.reading ?? null,
+    anomaly: false,
+    aiStatus: "Live serial data received. Run the Python bridge for saved AI analysis.",
+    lastUpdate: timestamp,
+    history: serialHistory.slice(),
+    messages: serialMessages.slice()
+  };
+  render(browserSerialState, false);
+}
+
+async function readSerial(port) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  serialReadActive = true;
+  try {
+    while (serialReadActive && port.readable) {
+      serialReader = port.readable.getReader();
+      try {
+        while (serialReadActive) {
+          const {value, done} = await serialReader.read();
+          if (done) {
+            serialReadActive = false;
+            break;
+          }
+          buffer += decoder.decode(value, {stream: true});
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (trimmed) handleSerialLine(trimmed);
+          }
+        }
+      } finally {
+        serialReader.releaseLock();
+        serialReader = null;
+      }
+    }
+  } catch (error) {
+    if (serialReadActive) {
+      $("#connection-detail").textContent = `Serial read stopped: ${error.message}`;
+    }
+  } finally {
+    serialReadActive = false;
+  }
+}
+
+async function connectSerial() {
+  if (!("serial" in navigator)) {
+    $("#connection-detail").textContent =
+      "Web Serial is unavailable in this browser. Use current Chrome or Edge over HTTPS, or run the local Python bridge.";
+    return;
+  }
+
+  try {
+    serialPort = await navigator.serial.requestPort();
+    await serialPort.open({baudRate: 9600});
+    browserSerialState = {
+      source: "browser",
+      connected: false,
+      portOpen: true,
+      port: "Browser Serial",
+      reading: null,
+      anomaly: false,
+      aiStatus: "Connected; waiting for the Arduino to send a reading.",
+      lastUpdate: null,
+      history: [],
+      messages: []
+    };
+    $("#serial-connect-button").disabled = true;
+    $("#serial-disconnect-button").disabled = false;
+    render(browserSerialState, false);
+    readSerial(serialPort);
+  } catch (error) {
+    if (error.name !== "NotFoundError") {
+      $("#connection-detail").textContent =
+        `Could not open the serial port: ${error.message}. If the HC-05 is not selectable, use the local Python bridge.`;
+    }
+  }
+}
+
+async function disconnectSerial() {
+  serialReadActive = false;
+  if (serialReader) {
+    try {
+      await serialReader.cancel();
+    } catch {
+      // The reader may already have stopped after the device disconnected.
+    }
+  }
+  if (serialPort) {
+    try {
+      await serialPort.close();
+    } catch (error) {
+      $("#connection-detail").textContent = `Could not close the serial port: ${error.message}`;
+    }
+  }
+  serialReader = null;
+  serialPort = null;
+  browserSerialState = null;
+  serialHistory.length = 0;
+  serialMessages.length = 0;
+  $("#serial-connect-button").disabled = false;
+  $("#serial-disconnect-button").disabled = true;
+  await refresh();
+}
+
+$("#serial-connect-button").addEventListener("click", connectSerial);
+$("#serial-disconnect-button").addEventListener("click", disconnectSerial);
 
 $("#connect-button").addEventListener("click", () => {
   const help = $("#connection-help");
