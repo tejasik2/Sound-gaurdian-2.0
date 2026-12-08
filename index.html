@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SOUND GUARDIAN 2.0</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <header>
@@ -15,35 +15,39 @@
   <main class="container">
     <section class="card">
       <h2>Bluetooth Connection</h2>
-      <p id="connection" class="status">NOT CONNECTED</p>
-      <button id="connect-button" type="button">Connection help</button>
-      <p id="bridge-info" class="hint">
-        Run the local Python bridge to connect the HC-05. A hosted webpage cannot connect to Bluetooth Classic directly.
+      <p id="connection" class="status">GITHUB PAGES · SAVED SNAPSHOT</p>
+      <p id="connection-detail" class="hint">
+        GitHub Pages displays saved snapshots. Live HC-05 data needs the local Python bridge.
       </p>
+      <button id="connect-button" type="button" aria-expanded="false" aria-controls="connection-help">How to connect</button>
+      <div id="connection-help" class="hint help" hidden>
+        <p>HC-05 uses Bluetooth Classic serial, which browser Web Bluetooth does not support. Pair the HC-05 in Windows, then run <code>py sound_guardian.py</code> on your laptop.</p>
+        <p>Open <code>http://127.0.0.1:5000</code> on that laptop for live readings. GitHub Pages only shows the last snapshot pushed to the repository.</p>
+      </div>
     </section>
 
     <section class="card">
       <h2>Sound Monitoring</h2>
       <h1 id="sound">WAITING...</h1>
-      <p id="updated">Live sound sensor reading from Arduino</p>
+      <p id="updated">Loading saved sensor snapshot...</p>
       <div class="chart-wrap"><canvas id="chart" width="700" height="210"></canvas></div>
     </section>
 
     <section class="card">
       <h2>AI Monitoring</h2>
-      <p id="ai-status" class="status">Collecting readings for the AI baseline</p>
+      <p id="ai-status" class="status">Loading saved AI status...</p>
       <p id="anomaly">No anomaly reported</p>
     </section>
 
     <section class="card">
       <h2>Arduino Messages</h2>
-      <div id="messages">Waiting for data...</div>
+      <div id="messages">Loading saved messages...</div>
     </section>
 
     <section class="card">
       <h2>Ask Sound Guardian</h2>
       <div id="chat-log" aria-live="polite">
-        <p class="assistant">Ask about the latest reading, AI baseline, unusual readings, or Bluetooth connection.</p>
+        <p class="assistant">Ask about the latest saved reading, AI baseline, or unusual readings.</p>
       </div>
       <form id="question-form">
         <input id="question" autocomplete="off" placeholder="Is the latest reading unusual?">
@@ -59,6 +63,6 @@
       <p>Reading units depend on the Arduino sensor code; values are shown as received.</p>
     </section>
   </main>
-  <script src="app.js"></script>
+  <script src="app.js?v=4" defer></script>
 </body>
 </html>
