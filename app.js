@@ -1,4 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
+let staticMode = location.hostname.endsWith("github.io");
 
 async function getJson(url, options) {
   const response = await fetch(url, options);
@@ -6,11 +7,13 @@ async function getJson(url, options) {
   return response.json();
 }
 
-function renderMessages(messages) {
+function renderMessages(messages, isSnapshot) {
   const container = $("#messages");
   container.replaceChildren();
   if (!messages || messages.length === 0) {
-    container.textContent = "Waiting for data...";
+    container.textContent = isSnapshot
+      ? "No messages in the saved snapshot."
+      : "Waiting for data...";
     return;
   }
 
@@ -20,7 +23,7 @@ function renderMessages(messages) {
     const time = document.createElement("time");
     time.textContent = message.timestamp || "";
     const text = document.createElement("span");
-    text.textContent = message.text;
+    text.textContent = message.text || "";
     row.append(time, text);
     container.appendChild(row);
   });
@@ -28,113 +31,170 @@ function renderMessages(messages) {
 
 function drawChart(history) {
   const canvas = $("#chart");
-  const ctx = canvas.getContext("2d");
+  const context = canvas.getContext("2d");
   const width = canvas.width;
   const height = canvas.height;
-  ctx.clearRect(0, 0, width, height);
-  ctx.strokeStyle = "#34445a";
-  ctx.lineWidth = 1;
+  context.clearRect(0, 0, width, height);
+  context.strokeStyle = "#34445a";
 
   for (let row = 1; row <= 4; row += 1) {
     const y = (height / 4) * row;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
+    context.beginPath();
+    context.moveTo(0, y);
+    context.lineTo(width, y);
+    context.stroke();
   }
 
   if (!history || history.length < 2) return;
   const values = history.map((item) => Number(item.reading));
   const min = Math.min(...values);
-  const max = Math.max(...values);
-  const range = max - min || 1;
-  ctx.beginPath();
-  ctx.strokeStyle = "#21d4c2";
-  ctx.lineWidth = 3;
+  const range = Math.max(...values) - min || 1;
+  context.beginPath();
+  context.strokeStyle = "#21d4c2";
+  context.lineWidth = 3;
   values.forEach((value, index) => {
     const x = (index / (values.length - 1)) * width;
     const y = height - ((value - min) / range) * (height - 16) - 8;
-    if (index === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    if (index === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
   });
-  ctx.stroke();
+  context.stroke();
 }
 
 function render(data, isSnapshot) {
-  const connection = $("#connection");
-  connection.textContent = isSnapshot
-    ? "SAVED SNAPSHOT"
+  $("#connection").textContent = isSnapshot
+    ? "GITHUB PAGES · SAVED SNAPSHOT"
     : data.connected
       ? `LIVE DATA (${data.port || "HC-05"})`
       : data.portOpen
         ? `PORT OPEN (${data.port}) — WAITING FOR DATA`
         : `NOT CONNECTED${data.port ? ` (${data.port})` : ""}`;
-  connection.className = `status ${!isSnapshot && data.connected ? "online" : "offline"}`;
+  $("#connection").className = `status ${!isSnapshot && data.connected ? "online" : ""}`;
 
   $("#sound").textContent = data.reading === null || data.reading === undefined
-    ? "WAITING..."
+    ? isSnapshot ? "NO SAVED READING" : "WAITING..."
     : data.reading;
   $("#updated").textContent = data.lastUpdate
-    ? `Last reading: ${data.lastUpdate}`
-    : "Live sound sensor reading from Arduino";
-  $("#ai-status").textContent = data.aiStatus || "Waiting for sound data";
+    ? `${isSnapshot ? "Snapshot from" : "Last reading:"} ${data.lastUpdate}`
+    : isSnapshot
+      ? "No saved reading yet. Add a snapshot file to show sensor data here."
+      : "Live sound sensor reading from Arduino";
+  $("#ai-status").textContent = data.aiStatus || "No saved AI status";
   $("#anomaly").textContent = data.anomaly
-    ? "⚠ AI flagged the latest reading as unusual."
-    : "No anomaly reported";
-  renderMessages(data.messages || []);
+    ? "⚠ AI flagged the reading as unusual."
+    : isSnapshot
+      ? "No anomaly reported in the saved snapshot."
+      : "No anomaly reported";
+  $("#connection-detail").textContent = isSnapshot
+    ? data.lastUpdate
+      ? "Showing the last snapshot saved to GitHub. Start the bridge on your laptop for live readings."
+      : "The snapshot file is present, but it contains no readings yet. Live HC-05 data needs the local bridge."
+    : data.connected
+      ? "The local bridge is receiving Arduino data."
+      : data.portOpen
+        ? "The serial port is open; waiting for the Arduino to send a line of data."
+        : "Start the local Python bridge on the laptop paired with the HC-05.";
+  renderMessages(data.messages || [], isSnapshot);
   drawChart(data.history || []);
 }
 
-async function refresh() {
+async function renderSnapshot() {
   try {
-    render(await getJson("/api/status"), false);
+    render(await getJson("data/latest.json", {cache: "no-store"}), true);
   } catch {
-    try {
-      render(await getJson("data/latest.json"), true);
-    } catch {
-      $("#connection").textContent = "BRIDGE NOT RUNNING";
-      $("#connection").className = "status offline";
-    }
+    render({
+      reading: null,
+      anomaly: false,
+      aiStatus: "No saved AI status",
+      lastUpdate: null,
+      history: [],
+      messages: []
+    }, true);
+  }
+}
+
+async function refresh() {
+  if (staticMode) {
+    await renderSnapshot();
+    return;
+  }
+
+  try {
+    render(await getJson("api/status"), false);
+  } catch {
+    staticMode = true;
+    await renderSnapshot();
   }
 }
 
 $("#connect-button").addEventListener("click", () => {
-  alert(
-    "HC-05 uses Bluetooth Classic serial, which browser Web Bluetooth does not support. " +
-    "Pair it in Windows, then run sound_guardian.py on your laptop. " +
-    "The browser dashboard connects to that local bridge."
-  );
+  const help = $("#connection-help");
+  const expanded = $("#connect-button").getAttribute("aria-expanded") === "true";
+  help.hidden = expanded;
+  $("#connect-button").setAttribute("aria-expanded", String(!expanded));
+  $("#connect-button").textContent = expanded ? "How to connect" : "Hide connection steps";
 });
+
+async function answerFromSnapshot(question) {
+  let data;
+  try {
+    data = await getJson("data/latest.json", {cache: "no-store"});
+  } catch {
+    data = null;
+  }
+
+  if (!data || data.reading === null || data.reading === undefined) {
+    return "No saved sensor reading is available yet. GitHub Pages only shows snapshots; run the local bridge for live readings.";
+  }
+  if (/(unusual|anomal|abnormal)/.test(question)) {
+    return data.anomaly
+      ? "The latest saved reading was flagged as unusual."
+      : "The latest saved reading was not flagged as unusual.";
+  }
+  if (/(learn|ai|model|baseline)/.test(question)) {
+    return `${data.aiStatus || "No AI status was saved."} This is snapshot data, not a live response.`;
+  }
+  return `The latest saved sound reading is ${data.reading}. Live answers require the local bridge.`;
+}
 
 $("#question-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const input = $("#question");
-  const question = input.value.trim();
+  const question = input.value.trim().toLowerCase();
   if (!question) return;
 
   const log = $("#chat-log");
   const userMessage = document.createElement("p");
   userMessage.className = "user";
-  userMessage.textContent = `You: ${question}`;
+  userMessage.textContent = `You: ${input.value.trim()}`;
   log.appendChild(userMessage);
-  input.value = "";
 
   const answerMessage = document.createElement("p");
   answerMessage.className = "assistant";
-  try {
-    const result = await getJson("/api/question", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({question})
-    });
-    answerMessage.textContent = `Guardian: ${result.answer}`;
-  } catch {
-    answerMessage.textContent =
-      "Guardian: Questions need the local Python bridge running on your laptop.";
+  if (staticMode) {
+    answerMessage.textContent = `Guardian: ${await answerFromSnapshot(question)}`;
+  } else {
+    try {
+      const result = await getJson("api/question", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({question})
+      });
+      answerMessage.textContent = `Guardian: ${result.answer}`;
+    } catch {
+      staticMode = true;
+      answerMessage.textContent = `Guardian: ${await answerFromSnapshot(question)}`;
+    }
   }
+
   log.appendChild(answerMessage);
+  input.value = "";
   log.scrollTop = log.scrollHeight;
 });
 
-refresh();
-setInterval(refresh, 1000);
+async function poll() {
+  await refresh();
+  setTimeout(poll, staticMode ? 15000 : 1000);
+}
+
+poll();
